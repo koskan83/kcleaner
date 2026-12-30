@@ -1,0 +1,135 @@
+// The look of KCleaner: colours and the small parts that the pages share.
+
+export global Theme {
+    out property <color> ground: #14191d;
+    out property <color> panel: #1b2227;
+    out property <color> raised: #252e34;
+    out property <color> line: #303b42;
+    out property <color> text: #e9eef0;
+    out property <color> muted: #9badb5;
+    out property <color> accent: #f4bf4f;
+    out property <color> on-accent: #231a05;
+    out property <color> warning: #f0a27a;
+    out property <color> bad: #ef6f6c;
+    // One per category, in the order of the categories.
+    out property <[color]> categories: [#5fb3d9, #f4bf4f, #8ccf8a, #c79be6];
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 36px;
+    min-width: label.preferred-width + 32px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.primary ? (touch.has-hover ? Theme.accent.brighter(15%) : Theme.accent) : (touch.has-hover ? Theme.line : Theme.raised);
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: root.primary ? Theme.text : Theme.accent;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    label := Text {
+        text: root.text;
+        color: root.primary ? Theme.on-accent : Theme.text;
+        font-weight: root.primary ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Check inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback toggled;
+
+    width: 32px;
+    opacity: root.enabled ? 1 : 0.35;
+
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.toggled(); } }
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 4px;
+        border-width: root.checked && !focus.has-focus ? 0px : 2px;
+        border-color: focus.has-focus ? Theme.text : touch.has-hover ? Theme.accent : #61727b;
+        background: root.checked ? Theme.accent : transparent;
+        if root.checked: Path {
+            width: 10px;
+            height: 8px;
+            viewbox-width: 10;
+            viewbox-height: 8;
+            commands: "M 0.5 4 L 3.8 7 L 9.5 0.8";
+            stroke: Theme.on-accent;
+            stroke-width: 2px;
+        }
+    }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " {
+                root.toggled();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component Heading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    spacing: 4px;
+    Text { text: root.title; color: Theme.text; font-size: 24px; font-weight: 600; }
+    Text { text: root.detail; color: Theme.muted; wrap: word-wrap; }
+}
+
+// What a list shows when it is empty.
+export component Hint inherits Rectangle {
+    in property <string> text;
+    Text {
+        width: min(parent.width - 48px, 420px);
+        text: root.text;
+        color: Theme.muted;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

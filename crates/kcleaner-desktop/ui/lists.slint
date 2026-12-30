@@ -1,0 +1,116 @@
+// Lists, which most pages have.
+import { ListView } from "std-widgets.slint";
+import { Check, Hint, Theme } from "widgets.slint";
+
+export struct DriveRow {
+    name: string,
+    detail: string,
+    used: float,
+}
+
+export struct FileRow {
+    header: bool,
+    index: int,
+    title: string,
+    detail: string,
+    amount: string,
+    checked: bool,
+    // Cannot be chosen; the detail says why.
+    locked: bool,
+    // Its colour on the map, if it has one.
+    swatch: color,
+}
+
+// Title above, smaller detail below.
+export component TwoLines inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    in property <color> detail-color: Theme.muted;
+    alignment: center;
+    spacing: 2px;
+    horizontal-stretch: 1;
+    Text { text: root.title; color: Theme.text; overflow: elide; }
+    Text { text: root.detail; color: root.detail-color; font-size: 12px; overflow: elide; }
+}
+
+export component Amount inherits Text {
+    color: Theme.text;
+    vertical-alignment: center;
+    horizontal-alignment: right;
+    horizontal-stretch: 0;
+}
+
+export component FileList inherits Rectangle {
+    in property <[FileRow]> rows;
+    in property <bool> selectable: true;
+    in property <bool> enabled: true;
+    in property <string> hint;
+    callback toggled(int);
+    callback pressed(int);
+    callback reveal(int);
+
+    background: Theme.panel;
+    border-radius: 8px;
+    if root.rows.length == 0: Hint { text: root.hint; }
+    ListView {
+        for row in root.rows: Rectangle {
+            height: row.header ? 40px : 48px;
+            background: area.has-hover && !row.header ? Theme.raised : transparent;
+            area := TouchArea {
+                clicked => { if !row.header { root.pressed(row.index); } }
+                double-clicked => { if !row.header { root.reveal(row.index); } }
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 18px;
+                spacing: 8px;
+                if row.header: Text {
+                    text: row.title;
+                    color: Theme.accent;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if !row.header && root.selectable: Check {
+                    checked: row.checked;
+                    enabled: root.enabled && !row.locked;
+                    label: row.title;
+                    toggled => { root.toggled(row.index); }
+                }
+                if !row.header && row.swatch.alpha > 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 14px; height: 14px; border-radius: 3px; background: row.swatch; }
+                }
+                if !row.header: TwoLines { title: row.title; detail: row.detail; detail-color: row.locked ? Theme.warning : Theme.muted; }
+                Amount { text: row.amount; }
+            }
+        }
+    }
+}
+
+// One of a few views of the same thing.
+export component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked;
+    height: 32px;
+    border-radius: 6px;
+    background: root.current ? Theme.raised : touch.has-hover ? Theme.raised.with-alpha(0.5) : transparent;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.clicked(); }
+    Text { text: root.text; color: root.current ? Theme.accent : Theme.text; font-size: 13px; }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

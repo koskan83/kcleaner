@@ -1,0 +1,5 @@
+/target
+# Only for this computer: where build output goes.
+/.cargo/config.toml
+# Programs of others, without their source: see README.
+/tools/SpecZ

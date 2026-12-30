@@ -1,0 +1,433 @@
+// The pages about Windows and its programs.
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Button, Check, Heading, Hint, Theme } from "widgets.slint";
+import { Amount, FileList, FileRow, Tab, TwoLines } from "lists.slint";
+
+export struct StepRow {
+    title: string,
+    detail: string,
+    state: string,
+    checked: bool,
+    // Why it cannot be chosen now.
+    locked: string,
+    can-undo: bool,
+}
+
+export struct StartupRow {
+    header: bool,
+    index: int,
+    title: string,
+    detail: string,
+    note: string,
+    warning: bool,
+    enabled: bool,
+    editable: bool,
+}
+
+export global OptimizePage {
+    in property <[StepRow]> steps;
+    callback run;
+    callback toggle(int);
+    callback undo(int);
+}
+
+export global StartupPage {
+    in property <[StartupRow]> rows;
+    in property <string> hint;
+    callback toggle(int);
+}
+
+export global ProgramsPage {
+    in property <[FileRow]> rows;
+    in property <string> hint;
+    in property <string> chosen;
+    in property <bool> quietly: true;
+    in property <[FileRow]> leftovers;
+    in property <string> leftovers-chosen;
+    callback filter(string);
+    callback toggle(int);
+    callback switch-quietly;
+    callback uninstall;
+    callback toggle-leftover(int);
+    callback open-leftover(int);
+    callback recycle-leftovers;
+    callback close-leftovers;
+}
+
+export struct PartRow {
+    // 0 a part of the computer, 1 a note, 2 a group of facts, 3 a fact.
+    kind: int,
+    // Of a note: 0 good, 1 to know, 2 needs a look, 3 bad.
+    level: int,
+    title: string,
+    value: string,
+}
+
+export struct LiveRow {
+    title: string,
+    detail: string,
+    value: string,
+    // The last measures, from 0 to 1, for the graph.
+    graph: [float],
+}
+
+export struct StickRow {
+    title: string,
+    detail: string,
+    // There is enough free space for a test.
+    enough: bool,
+}
+
+export global ComputerPage {
+    // 0 the check, 1 all the details, 2 live, 3 USB sticks.
+    in property <int> view;
+    in property <bool> reading;
+    in property <bool> ready;
+    in property <[PartRow]> rows;
+    in property <[LiveRow]> live;
+
+    in property <bool> can-heat;
+    in property <bool> heat-on;
+    in property <bool> heat-starting;
+    in property <string> heat-problem;
+    in property <bool> driver-left;
+
+    // The cooling test: running, or its result.
+    in property <bool> cooling;
+    in property <string> cool-title;
+    in property <string> cool-detail;
+    in property <int> cool-level;
+
+    in property <[StickRow]> sticks;
+    // 0 no test, 1 running, 2 finished.
+    in property <int> stick-test;
+    in property <string> stick-name;
+    in property <string> stick-title;
+    in property <string> stick-detail;
+    in property <int> stick-level;
+    in property <float> stick-progress;
+    in property <bool> stick-stopping;
+
+    callback refresh;
+    callback save;
+    callback show-view(int);
+    callback heat;
+    callback remove-driver;
+    callback cool;
+    callback test-stick(int);
+    callback end-test;
+}
+
+export global HistoryPage {
+    in property <[FileRow]> rows;
+}
+
+export component OptimizeView inherits VerticalLayout {
+    in property <bool> busy;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 16px;
+        Heading {
+            horizontal-stretch: 1;
+            title: "Βελτιστοποίηση";
+            detail: "Ένα κουμπί για όλα τα παρακάτω. Πρώτα ελέγχει, σου λέει τι θα αλλάξει και περιμένει το ΟΚ σου.";
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { text: "Βελτιστοποίηση τώρα"; height: 48px; primary: true; enabled: !root.busy; clicked => { OptimizePage.run(); } }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        ListView {
+            for step[i] in OptimizePage.steps: HorizontalLayout {
+                height: 60px;
+                padding: 12px;
+                padding-right: 18px;
+                spacing: 8px;
+                Check {
+                    checked: step.checked;
+                    enabled: step.locked == "" && !root.busy;
+                    label: step.title;
+                    toggled => { OptimizePage.toggle(i); }
+                }
+                TwoLines {
+                    title: step.title;
+                    detail: step.locked != "" ? step.locked : step.detail;
+                    detail-color: step.locked != "" ? Theme.warning : Theme.muted;
+                }
+                Amount { text: step.state; color: Theme.muted; }
+                if step.can-undo: Button { text: "Αναίρεση"; enabled: !root.busy; clicked => { OptimizePage.undo(i); } }
+            }
+        }
+    }
+}
+
+export component StartupView inherits VerticalLayout {
+    in property <bool> busy;
+    spacing: 16px;
+    Heading {
+        title: "Εκκίνηση";
+        detail: "Τι ανοίγει μαζί με τα Windows. Βγάλε το ✓ για να μην ανοίγει κάτι. Μένει στη λίστα, για να το ξαναβάλεις όποτε θέλεις.";
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        if StartupPage.rows.length == 0: Hint { text: StartupPage.hint; }
+        ListView {
+            for row in StartupPage.rows: HorizontalLayout {
+                height: row.header ? 40px : 50px;
+                padding-left: 12px;
+                padding-right: 18px;
+                spacing: 8px;
+                if row.header: Text { text: row.title; color: Theme.accent; font-weight: 600; vertical-alignment: center; }
+                if !row.header: Check { checked: row.enabled; enabled: row.editable && !root.busy; label: row.title; toggled => { StartupPage.toggle(row.index); } }
+                if !row.header: TwoLines { title: row.title; detail: row.detail; }
+                if !row.header: Amount { text: row.note; color: row.warning ? Theme.warning : Theme.muted; }
+            }
+        }
+    }
+}
+
+export component ProgramsView inherits VerticalLayout {
+    in property <bool> busy;
+    spacing: 16px;
+    if ProgramsPage.leftovers.length == 0: VerticalLayout {
+        spacing: 16px;
+        Heading {
+            title: "Προγράμματα";
+            detail: "Διάλεξε όσα θέλεις και απεγκαθίστανται το ένα μετά το άλλο. Στο τέλος ψάχνει φακέλους που άφησαν πίσω.";
+        }
+        LineEdit { placeholder-text: "Αναζήτηση προγράμματος"; edited(text) => { ProgramsPage.filter(text); } }
+        FileList {
+            vertical-stretch: 1;
+            rows: ProgramsPage.rows;
+            hint: ProgramsPage.hint;
+            enabled: !root.busy;
+            toggled(i) => { ProgramsPage.toggle(i); }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Check { checked: ProgramsPage.quietly; enabled: !root.busy; label: "Χωρίς ερωτήσεις"; toggled => { ProgramsPage.switch-quietly(); } }
+            Text { text: "Χωρίς ερωτήσεις, όπου γίνεται"; color: Theme.text; vertical-alignment: center; }
+            Text { text: ProgramsPage.chosen; color: Theme.muted; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; }
+            Rectangle { width: 8px; }
+            Button { text: "Απεγκατάσταση"; enabled: !root.busy && ProgramsPage.chosen != ""; clicked => { ProgramsPage.uninstall(); } }
+        }
+    }
+    if ProgramsPage.leftovers.length > 0: VerticalLayout {
+        spacing: 16px;
+        Heading {
+            title: "Τι έμεινε πίσω";
+            detail: "Φάκελοι με το όνομα όσων απεγκατέστησες. Μπορεί να έχουν ρυθμίσεις ή αποθηκευμένα παιχνίδια. Διπλό κλικ για να δεις.";
+        }
+        FileList {
+            vertical-stretch: 1;
+            rows: ProgramsPage.leftovers;
+            enabled: !root.busy;
+            toggled(i) => { ProgramsPage.toggle-leftover(i); }
+            reveal(i) => { ProgramsPage.open-leftover(i); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: ProgramsPage.leftovers-chosen; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+            Button { text: "Πίσω στα προγράμματα"; enabled: !root.busy; clicked => { ProgramsPage.close-leftovers(); } }
+            Button { text: "Στον Κάδο"; enabled: !root.busy && ProgramsPage.leftovers-chosen != ""; clicked => { ProgramsPage.recycle-leftovers(); } }
+        }
+    }
+}
+
+// The colour of a verdict: 0 good, 1 to know, 2 needs a look, 3 bad.
+component Dot inherits VerticalLayout {
+    in property <int> level;
+    alignment: center;
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: root.level == 0 ? Theme.categories[2] : root.level == 1 ? Theme.categories[0] : root.level == 2 ? Theme.warning : Theme.bad;
+    }
+}
+
+export component ComputerView inherits VerticalLayout {
+    in property <bool> busy;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 8px;
+        Heading {
+            horizontal-stretch: 1;
+            title: "Υπολογιστής";
+            detail: "Τι έχει μέσα, αν είναι καλά και πόσο δουλεύει τώρα.";
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                if ComputerPage.view < 2: Button { text: "Αποθήκευση…"; enabled: ComputerPage.ready; clicked => { ComputerPage.save(); } }
+                if ComputerPage.view < 2: Button { text: "Ανανέωση"; enabled: !ComputerPage.reading; clicked => { ComputerPage.refresh(); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for name[i] in ["Έλεγχος", "Εξαρτήματα", "Ζωντανά", "Στικάκια USB"]: Tab {
+            width: 120px;
+            text: name;
+            current: ComputerPage.view == i;
+            clicked => { ComputerPage.show-view(i); }
+        }
+    }
+    if ComputerPage.view < 2: Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        if ComputerPage.rows.length == 0: Hint { text: ComputerPage.reading ? "Διαβάζω τον υπολογιστή…" : "Πάτησε «Ανανέωση»."; }
+        ListView {
+            for row in ComputerPage.rows: HorizontalLayout {
+                height: row.kind == 0 ? 48px : row.kind == 1 ? 32px : row.kind == 2 ? 36px : 26px;
+                padding-left: row.kind == 3 ? 36px : 18px;
+                padding-right: 18px;
+                spacing: 10px;
+                if row.kind == 1: Dot { level: row.level; }
+                Text {
+                    width: row.kind == 3 && row.value != "" ? 300px : self.preferred-width;
+                    text: row.title;
+                    color: row.kind == 0 ? Theme.accent : row.kind == 1 && row.level == 3 ? Theme.bad : row.kind == 1 && row.level == 2 ? Theme.warning : row.kind == 3 ? Theme.muted : Theme.text;
+                    font-size: row.kind == 0 ? 16px : 14px;
+                    font-weight: row.kind == 0 || row.kind == 2 ? 600 : 400;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                Text { text: row.value; color: row.kind == 1 ? Theme.muted : Theme.text; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+            }
+        }
+    }
+    if ComputerPage.view == 2: Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        if ComputerPage.live.length == 0: Hint { text: "Μετράω…"; }
+        ListView {
+            for row in ComputerPage.live: HorizontalLayout {
+                height: 60px;
+                padding: 6px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 16px;
+                Rectangle {
+                    width: 340px;
+                    TwoLines { width: 100%; height: 100%; title: row.title; detail: row.detail; }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 4px;
+                    background: Theme.ground;
+                    clip: true;
+                    // The newest measure is at the right end.
+                    for level[i] in row.graph: Rectangle {
+                        x: parent.width * (60 - row.graph.length + i) / 60;
+                        y: parent.height - self.height;
+                        width: parent.width / 60 - 1px;
+                        height: max(parent.height * level, 1px);
+                        background: Theme.accent;
+                    }
+                }
+                Amount { width: 100px; text: row.value; font-size: 16px; font-weight: 600; }
+            }
+        }
+    }
+    if ComputerPage.view == 2 && ComputerPage.ready: HorizontalLayout {
+        spacing: 10px;
+        if ComputerPage.cool-title != "": Dot { level: ComputerPage.cool-level; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            alignment: center;
+            spacing: 2px;
+            if ComputerPage.cool-title != "": Text { text: ComputerPage.cool-title; color: Theme.text; font-weight: 600; }
+            Text {
+                wrap: word-wrap;
+                color: ComputerPage.heat-problem != "" ? Theme.warning : Theme.muted;
+                text: ComputerPage.cool-title != "" ? ComputerPage.cool-detail
+                    : ComputerPage.heat-problem != "" ? ComputerPage.heat-problem
+                    : !ComputerPage.can-heat ? "Η θερμοκρασία αυτού του επεξεργαστή δεν διαβάζεται."
+                    : ComputerPage.heat-on ? "Η δοκιμή ψύξης δείχνει σε ένα λεπτό αν αντέχει η ψύκτρα."
+                    : "Για τη θερμοκρασία του επεξεργαστή και τη δοκιμή ψύξης χρειάζεται ένας οδηγός.";
+            }
+        }
+        if ComputerPage.driver-left: Button { text: "Αφαίρεση οδηγού"; clicked => { ComputerPage.remove-driver(); } }
+        if ComputerPage.can-heat && !ComputerPage.heat-on: Button {
+            text: ComputerPage.heat-starting ? "Μια στιγμή…" : "Θερμοκρασία επεξεργαστή";
+            enabled: !root.busy && !ComputerPage.heat-starting;
+            clicked => { ComputerPage.heat(); }
+        }
+        if ComputerPage.heat-on: Button {
+            text: ComputerPage.cooling ? "Διακοπή δοκιμής" : "Δοκιμή ψύξης";
+            enabled: !root.busy || ComputerPage.cooling;
+            clicked => { ComputerPage.cool(); }
+        }
+    }
+    if ComputerPage.view == 3: Text {
+        text: "Ψεύτικα στικάκια και κάρτες λένε ότι χωράνε πολύ περισσότερα από όσα χωράνε. Ο έλεγχος γεμίζει τον ελεύθερο χώρο, τον διαβάζει ξανά και σβήνει ό,τι έγραψε.";
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+    if ComputerPage.view == 3: Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        if ComputerPage.stick-test == 0 && ComputerPage.sticks.length == 0: Hint { text: "Βάλε ένα στικάκι USB ή μια κάρτα μνήμης. Θα εμφανιστεί εδώ μόνο του."; }
+        if ComputerPage.stick-test == 0: ListView {
+            for stick[i] in ComputerPage.sticks: HorizontalLayout {
+                height: 60px;
+                padding: 12px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 12px;
+                TwoLines {
+                    title: stick.title;
+                    detail: stick.enough ? stick.detail : stick.detail + " · δεν φτάνει ο χώρος για έλεγχο";
+                    detail-color: stick.enough ? Theme.muted : Theme.warning;
+                }
+                Button { text: "Έλεγχος"; enabled: stick.enough; clicked => { ComputerPage.test-stick(i); } }
+            }
+        }
+        if ComputerPage.stick-test > 0: VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            alignment: start;
+            Text { text: ComputerPage.stick-name; color: Theme.muted; overflow: elide; }
+            HorizontalLayout {
+                spacing: 12px;
+                if ComputerPage.stick-test == 2: Dot { level: ComputerPage.stick-level; }
+                Text { text: ComputerPage.stick-title; color: Theme.text; font-size: 22px; font-weight: 600; horizontal-stretch: 1; }
+            }
+            if ComputerPage.stick-test == 1: Rectangle {
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.ground;
+                clip: true;
+                Rectangle { x: 0; width: parent.width * ComputerPage.stick-progress; background: Theme.accent; }
+            }
+            Text { text: ComputerPage.stick-detail; color: Theme.text; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: ComputerPage.stick-test == 2 ? "Τέλος" : ComputerPage.stick-stopping ? "Σταματάει…" : "Διακοπή";
+                    enabled: ComputerPage.stick-test == 2 || !ComputerPage.stick-stopping;
+                    clicked => { ComputerPage.end-test(); }
+                }
+            }
+        }
+    }
+}
+
+export component HistoryView inherits VerticalLayout {
+    spacing: 16px;
+    Heading { title: "Ιστορικό"; detail: "Τι έσβησε και τι άλλαξε το KCleaner, με τα πιο πρόσφατα πρώτα."; }
+    FileList { vertical-stretch: 1; rows: HistoryPage.rows; selectable: false; hint: "Δεν έχει γίνει τίποτα ακόμα."; }
+}

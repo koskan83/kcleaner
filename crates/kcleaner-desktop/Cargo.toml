@@ -1,0 +1,20 @@
+[package]
+name = "kcleaner-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[[bin]]
+name = "kcleaner"
+path = "src/main.rs"
+
+[dependencies]
+kcleaner-core = { version = "0.1.0", path = "../kcleaner-core" }
+kcleaner-disk = { version = "0.1.0", path = "../kcleaner-disk" }
+kcleaner-specz = { version = "0.5.2", path = "../kcleaner-specz" }
+rfd = "0.18.0"
+slint = { version = "~1.19.1", features = ["raw-window-handle-06"] }
+
+[build-dependencies]
+embed-resource = "3.0.12"
+slint-build = "1.19.1"

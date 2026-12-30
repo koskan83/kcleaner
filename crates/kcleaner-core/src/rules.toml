@@ -1,0 +1,241 @@
+# Οι κανόνες καθαρισμού. Κάθε κανόνας λέει ρητά ποιους φακέλους αγγίζει.
+#
+# base:  local (AppData\Local), roaming (AppData\Roaming), home, programdata, windows
+# paths: φάκελοι μέσα στο base· το * ταιριάζει σε ένα κομμάτι της διαδρομής
+# files: ονόματα αρχείων (προεπιλογή: όλα)
+# recursive: και οι υποφάκελοι (προεπιλογή: ναι)
+# min_age_days: μόνο αρχεία που δεν άλλαξαν ούτε δημιουργήθηκαν πιο πρόσφατα
+# processes: αν τρέχει κάποιο από αυτά, ο κανόνας παραλείπεται
+
+# ---------------------------------------------------------------- Windows
+
+[[rule]]
+id = "windows.user-temp"
+category = "windows"
+name = "Προσωρινά αρχεία χρήστη"
+description = "Ο φάκελος Temp, μόνο ό,τι είναι παλιότερο από 7 ημέρες"
+default = true
+min_age_days = 7
+targets = [{ base = "local", paths = ["Temp"] }]
+
+[[rule]]
+id = "windows.system-temp"
+category = "windows"
+name = "Προσωρινά αρχεία Windows"
+description = "Ο φάκελος Windows\\Temp, μόνο ό,τι είναι παλιότερο από 7 ημέρες"
+default = true
+admin = true
+min_age_days = 7
+targets = [{ base = "windows", paths = ["Temp"] }]
+
+[[rule]]
+id = "windows.error-reports"
+category = "windows"
+name = "Αναφορές σφαλμάτων"
+description = "Αναφορές και αρχεία από προγράμματα που κόλλησαν"
+default = true
+targets = [
+  { base = "local", paths = ["Microsoft/Windows/WER/ReportArchive", "Microsoft/Windows/WER/ReportQueue"] },
+  { base = "local", paths = ["CrashDumps"], files = ["*.dmp"] },
+]
+
+[[rule]]
+id = "windows.inetcache"
+category = "windows"
+name = "Προσωρινά αρχεία internet"
+description = "Η cache που χρησιμοποιούν τα Windows και παλιότερα προγράμματα"
+default = true
+targets = [{ base = "local", paths = ["Microsoft/Windows/INetCache/IE"] }]
+
+[[rule]]
+id = "windows.thumbnails"
+category = "windows"
+name = "Μικρογραφίες"
+description = "Οι προεπισκοπήσεις της Εξερεύνησης"
+warning = "Θα ξαναφτιαχτούν, και οι φάκελοι με φωτογραφίες θα αργήσουν την πρώτη φορά."
+targets = [{ base = "local", paths = ["Microsoft/Windows/Explorer"], files = ["thumbcache_*.db"], recursive = false }]
+
+[[rule]]
+id = "windows.shader-cache"
+category = "windows"
+name = "Cache γραφικών (shaders)"
+description = "DirectX και NVIDIA"
+warning = "Τα παιχνίδια ίσως κολλάνε λίγο μέχρι να την ξαναφτιάξουν."
+targets = [
+  { base = "local", paths = ["D3DSCache", "NVIDIA/DXCache", "NVIDIA/GLCache"] },
+  { base = "home", paths = ["AppData/LocalLow/NVIDIA/PerDriverVersion/DXCache"] },
+]
+
+[[rule]]
+id = "windows.update-downloads"
+category = "windows"
+name = "Λήψεις του Windows Update"
+description = "Αρχεία ενημερώσεων παλιότερα από 14 ημέρες"
+warning = "Αν μια ενημέρωση εκκρεμεί, θα ξανακατέβει."
+admin = true
+min_age_days = 14
+targets = [{ base = "windows", paths = ["SoftwareDistribution/Download"] }]
+
+[[rule]]
+id = "windows.memory-dumps"
+category = "windows"
+name = "Αρχεία μπλε οθόνης"
+description = "Ο φάκελος Minidump των Windows"
+warning = "Χρειάζονται αν ψάχνεις γιατί κολλάει ο υπολογιστής."
+admin = true
+targets = [{ base = "windows", paths = ["Minidump"], files = ["*.dmp"] }]
+
+[[rule]]
+id = "windows.recent"
+category = "windows"
+name = "Πρόσφατα αρχεία"
+description = "Οι συντομεύσεις προς τα αρχεία που άνοιξες, όχι τα ίδια τα αρχεία"
+warning = "Αδειάζει η λίστα «Πρόσφατα» των Windows."
+targets = [{ base = "roaming", paths = ["Microsoft/Windows/Recent"], files = ["*.lnk"], recursive = false }]
+
+[[rule]]
+id = "windows.recycle-bin"
+category = "windows"
+name = "Κάδος Ανακύκλωσης"
+description = "Όλων των δίσκων"
+warning = "Ό,τι έχει μέσα χάνεται οριστικά."
+special = "recycle-bin"
+
+# ---------------------------------------------------------------- Browsers
+# Κάθε [[chromium]] δίνει τέσσερις κανόνες: cache, μοντέλα AI, ιστορικό, cookies.
+
+[[chromium]]
+id = "chrome"
+name = "Chrome"
+process = "chrome.exe"
+roots = [{ base = "local", path = "Google/Chrome/User Data" }]
+
+[[chromium]]
+id = "edge"
+name = "Edge"
+process = "msedge.exe"
+roots = [{ base = "local", path = "Microsoft/Edge/User Data" }]
+
+[[chromium]]
+id = "brave"
+name = "Brave"
+process = "brave.exe"
+roots = [{ base = "local", path = "BraveSoftware/Brave-Browser/User Data" }]
+
+[[chromium]]
+id = "vivaldi"
+name = "Vivaldi"
+process = "vivaldi.exe"
+roots = [{ base = "local", path = "Vivaldi/User Data" }]
+
+[[chromium]]
+id = "opera"
+name = "Opera"
+process = "opera.exe"
+roots = [
+  { base = "local", path = "Opera Software/Opera Stable" },
+  { base = "roaming", path = "Opera Software/Opera Stable" },
+]
+
+[[rule]]
+id = "firefox.cache"
+category = "browsers"
+name = "Firefox: cache"
+description = "Αντίγραφα σελίδων και εικόνων"
+default = true
+processes = ["firefox.exe"]
+targets = [{ base = "local", paths = ["Mozilla/Firefox/Profiles/*/cache2", "Mozilla/Firefox/Profiles/*/startupCache"] }]
+
+[[rule]]
+id = "firefox.cookies"
+category = "browsers"
+name = "Firefox: cookies"
+description = "Συνδέσεις και προτιμήσεις ιστοσελίδων"
+warning = "Θα αποσυνδεθείς από όλες τις ιστοσελίδες."
+processes = ["firefox.exe"]
+targets = [{ base = "roaming", paths = ["Mozilla/Firefox/Profiles/*"], files = ["cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm"], recursive = false }]
+
+# ---------------------------------------------------------------- Εφαρμογές
+
+[[rule]]
+id = "apps.discord"
+category = "apps"
+name = "Discord"
+description = "Cache εικόνων και σελίδων"
+default = true
+processes = ["Discord.exe"]
+targets = [{ base = "roaming", paths = ["discord/Cache", "discord/Code Cache", "discord/GPUCache"] }]
+
+[[rule]]
+id = "apps.slack"
+category = "apps"
+name = "Slack"
+description = "Cache εικόνων και σελίδων"
+default = true
+processes = ["slack.exe"]
+targets = [{ base = "roaming", paths = ["Slack/Cache", "Slack/Code Cache", "Slack/GPUCache"] }]
+
+[[rule]]
+id = "apps.spotify"
+category = "apps"
+name = "Spotify"
+description = "Cache τραγουδιών, όχι οι λήψεις για χρήση χωρίς internet"
+default = true
+processes = ["Spotify.exe"]
+targets = [{ base = "local", paths = ["Spotify/Data"] }]
+
+[[rule]]
+id = "apps.steam"
+category = "apps"
+name = "Steam"
+description = "Cache των σελίδων του καταστήματος, όχι παιχνίδια"
+default = true
+processes = ["steam.exe"]
+targets = [{ base = "local", paths = ["Steam/htmlcache/Cache", "Steam/htmlcache/Code Cache", "Steam/htmlcache/*/Cache", "Steam/htmlcache/*/Code Cache"] }]
+
+[[rule]]
+id = "apps.vscode"
+category = "apps"
+name = "Visual Studio Code"
+description = "Cache και logs, όχι ρυθμίσεις ή επεκτάσεις"
+default = true
+processes = ["Code.exe"]
+targets = [{ base = "roaming", paths = ["Code/Cache", "Code/CachedData", "Code/CachedExtensionVSIXs", "Code/Code Cache", "Code/GPUCache", "Code/logs"] }]
+
+# ---------------------------------------------------------------- Προγραμματισμός
+
+[[rule]]
+id = "dev.npm"
+category = "dev"
+name = "npm"
+description = "Πακέτα που έχουν ήδη κατέβει"
+warning = "Θα ξανακατέβουν όταν χρειαστούν."
+processes = ["node.exe"]
+targets = [{ base = "local", paths = ["npm-cache/_cacache"] }]
+
+[[rule]]
+id = "dev.pip"
+category = "dev"
+name = "pip"
+description = "Πακέτα Python που έχουν ήδη κατέβει"
+warning = "Θα ξανακατέβουν όταν χρειαστούν."
+processes = ["pip.exe"]
+targets = [{ base = "local", paths = ["pip/Cache"] }]
+
+[[rule]]
+id = "dev.cargo"
+category = "dev"
+name = "Cargo"
+description = "Συμπιεσμένα crates που έχουν ήδη κατέβει"
+warning = "Θα ξανακατέβουν όταν χρειαστούν."
+processes = ["cargo.exe"]
+targets = [{ base = "home", paths = [".cargo/registry/cache/*"], files = ["*.crate"], recursive = false }]
+
+[[rule]]
+id = "dev.nuget"
+category = "dev"
+name = "NuGet"
+description = "Cache αναζήτησης και λήψης πακέτων .NET"
+warning = "Θα ξανακατέβουν όταν χρειαστούν."
+processes = ["dotnet.exe", "devenv.exe"]
+targets = [{ base = "local", paths = ["NuGet/v3-cache"] }]
