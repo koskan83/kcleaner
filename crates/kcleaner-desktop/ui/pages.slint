@@ -8,8 +8,6 @@ export struct StepRow {
     detail: string,
     state: string,
     checked: bool,
-    // Why it cannot be chosen now.
-    locked: string,
     can-undo: bool,
 }
 
@@ -52,6 +50,13 @@ export global ProgramsPage {
     callback open-leftover(int);
     callback recycle-leftovers;
     callback close-leftovers;
+}
+
+export global InstallPage {
+    in property <[FileRow]> rows;
+    in property <string> chosen;
+    callback toggle(int);
+    callback install;
 }
 
 export struct PartRow {
@@ -130,7 +135,7 @@ export component OptimizeView inherits VerticalLayout {
         Heading {
             horizontal-stretch: 1;
             title: "Βελτιστοποίηση";
-            detail: "Ένα κουμπί για όλα τα παρακάτω. Πρώτα ελέγχει, σου λέει τι θα αλλάξει και περιμένει το ΟΚ σου.";
+            detail: "Ένα κουμπί για όλα τα παρακάτω. Ζητά άδεια διαχειριστή, σου λέει τι θα αλλάξει και περιμένει το ΟΚ σου.";
         }
         VerticalLayout {
             alignment: center;
@@ -149,14 +154,13 @@ export component OptimizeView inherits VerticalLayout {
                 spacing: 8px;
                 Check {
                     checked: step.checked;
-                    enabled: step.locked == "" && !root.busy;
+                    enabled: !root.busy;
                     label: step.title;
                     toggled => { OptimizePage.toggle(i); }
                 }
                 TwoLines {
                     title: step.title;
-                    detail: step.locked != "" ? step.locked : step.detail;
-                    detail-color: step.locked != "" ? Theme.warning : Theme.muted;
+                    detail: step.detail;
                 }
                 Amount { text: step.state; color: Theme.muted; }
                 if step.can-undo: Button { text: "Αναίρεση"; enabled: !root.busy; clicked => { OptimizePage.undo(i); } }
@@ -237,6 +241,26 @@ export component ProgramsView inherits VerticalLayout {
             Button { text: "Πίσω στα προγράμματα"; enabled: !root.busy; clicked => { ProgramsPage.close-leftovers(); } }
             Button { text: "Στον Κάδο"; enabled: !root.busy && ProgramsPage.leftovers-chosen != ""; clicked => { ProgramsPage.recycle-leftovers(); } }
         }
+    }
+}
+
+export component InstallView inherits VerticalLayout {
+    in property <bool> busy;
+    spacing: 16px;
+    Heading {
+        title: "Εγκατάσταση";
+        detail: "Δωρεάν προγράμματα ανοιχτού κώδικα για έναν νέο υπολογιστή. Μπαίνουν όλα μαζί, το ένα μετά το άλλο.";
+    }
+    FileList {
+        vertical-stretch: 1;
+        rows: InstallPage.rows;
+        enabled: !root.busy;
+        toggled(i) => { InstallPage.toggle(i); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: InstallPage.chosen; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+        Button { text: "Εγκατάσταση"; primary: true; enabled: !root.busy && InstallPage.chosen != ""; clicked => { InstallPage.install(); } }
     }
 }
 

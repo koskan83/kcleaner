@@ -20,7 +20,7 @@ pub const TEMPERATURE: &str = "--temperature";
 /// Only removes the driver, if the program ended badly before.
 pub const REMOVE_DRIVER: &str = "--remove-driver";
 
-const PAGE: i32 = 7;
+const PAGE: i32 = 8;
 const CHECK: i32 = 0;
 const LIVE: i32 = 2;
 const USB: i32 = 3;

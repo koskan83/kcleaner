@@ -1,0 +1,27 @@
+# A tag such as v0.2.0 builds KCleaner and publishes it. Every KCleaner out there then updates itself to it.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  # The C runtime goes inside the program: a new Windows does not have VCRUNTIME140.dll.
+  RUSTFLAGS: -Ctarget-feature=+crt-static
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the version of the program
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" crates/kcleaner-desktop/Cargo.toml
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --release --locked -p kcleaner-core -p kcleaner-disk
+      - run: cargo build --release --locked
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" target/release/kcleaner.exe target/release/kcleaner-cli.exe --verify-tag --generate-notes

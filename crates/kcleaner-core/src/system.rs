@@ -19,6 +19,36 @@ const UNINSTALL_32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersi
 const KEEP_APPS: [&str; 5] =
     ["Microsoft.WindowsStore", "Microsoft.StorePurchaseApp", "Microsoft.DesktopAppInstaller", "Microsoft.SecHealthUI", "Microsoft.Winget.Source"];
 
+/// Apps that come with Windows and that few people open. Only those that keep no files of the user and that nothing else
+/// needs: for example Get Help runs the troubleshooters, and Family is the parental control.
+const EXTRA_APPS: [&str; 15] = [
+    "Microsoft.BingNews",
+    "Microsoft.BingWeather",
+    "Microsoft.Copilot",
+    "Microsoft.Getstarted",
+    "Microsoft.Messaging",
+    "Microsoft.Microsoft3DViewer",
+    "Microsoft.MicrosoftOfficeHub",
+    "Microsoft.MicrosoftSolitaireCollection",
+    "Microsoft.MixedReality.Portal",
+    "Microsoft.OneConnect",
+    "Microsoft.People",
+    "Microsoft.SkypeApp",
+    "Microsoft.WindowsFeedbackHub",
+    "Microsoft.WindowsMaps",
+    "7EE7776C.LinkedInforWindows",
+];
+/// The Xbox app, the Game Bar (Win+G) and their parts. Game Pass and games that sign in with Xbox, such as Minecraft, need them.
+const XBOX_APPS: [&str; 7] = [
+    "Microsoft.GamingApp",
+    "Microsoft.Xbox.TCUI",
+    "Microsoft.XboxApp",
+    "Microsoft.XboxGameOverlay",
+    "Microsoft.XboxGamingOverlay",
+    "Microsoft.XboxIdentityProvider",
+    "Microsoft.XboxSpeechToTextOverlay",
+];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Origin {
     /// The key it is registered in: all users or not, and the path.
@@ -96,6 +126,28 @@ fn registered(key: &RegKey, origin: Origin) -> Option<Program> {
         uninstall_quietly,
         origin,
     })
+}
+
+/// The apps of Windows that this user has and probably does not need: the general ones, those of Xbox, or both.
+pub fn extra_apps(general: bool, xbox: bool) -> Vec<Program> {
+    let mut apps = store_apps().unwrap_or_default();
+    apps.retain(|p| matches!(&p.origin, Origin::Store(package) if general && is_extra(package) || xbox && is_xbox(package)));
+    apps.sort_by_key(|p| p.name.to_lowercase());
+    apps
+}
+
+/// `package` is a full name, such as `Microsoft.People_10.1909.0.0_x64__8wekyb3d8bbwe`. The last part is the publisher.
+fn package_name(package: &str) -> &str {
+    package.split('_').next().unwrap_or_default()
+}
+
+fn is_xbox(package: &str) -> bool {
+    XBOX_APPS.contains(&package_name(package))
+}
+
+fn is_extra(package: &str) -> bool {
+    let name = package_name(package);
+    EXTRA_APPS.contains(&name) || name.starts_with("king.com.")
 }
 
 /// Apps of this user from the Store. The parts of Windows are left out.
@@ -254,6 +306,19 @@ mod tests {
         let (file, args) = split("MsiExec.exe /I{AB-1} /passive").unwrap();
         assert!(file.ends_with(r"System32\msiexec.exe"));
         assert_eq!(args, "/X{AB-1} /passive");
+    }
+
+    #[test]
+    fn extra_apps_by_their_exact_name() {
+        assert!(is_extra("Microsoft.People_10.1909.0.0_x64__8wekyb3d8bbwe"));
+        assert!(is_extra("king.com.CandyCrushSaga_1.2.0.0_x86__kgqvnymyfvs32"));
+        for keep in ["Microsoft.PeopleExperienceHost_1_x64__a", "Microsoft.WindowsStore_1_x64__a", "Microsoft.GetHelp_1_x64__a", "Microsoft.Windows.DevHome_1_x64__a", ""] {
+            assert!(!is_extra(keep) && !is_xbox(keep), "{keep}");
+        }
+        // Two steps: the user may keep Xbox and remove the rest.
+        let game_bar = "Microsoft.XboxGamingOverlay_7.1_x64__8wekyb3d8bbwe";
+        assert!(is_xbox(game_bar) && !is_extra(game_bar));
+        assert!(EXTRA_APPS.iter().chain(&XBOX_APPS).all(|a| !KEEP_APPS.contains(a)));
     }
 
     #[test]

@@ -2,9 +2,9 @@ import { ListView } from "std-widgets.slint";
 import { Button, Check, Heading, Hint, Theme } from "widgets.slint";
 import { Amount, DriveRow, FileList, FileRow, TwoLines } from "lists.slint";
 import { MapPage, MapView } from "map.slint";
-import { ComputerPage, ComputerView, HistoryPage, HistoryView, OptimizePage, OptimizeView, ProgramsPage, ProgramsView, StartupPage, StartupView } from "pages.slint";
+import { ComputerPage, ComputerView, HistoryPage, HistoryView, InstallPage, InstallView, OptimizePage, OptimizeView, ProgramsPage, ProgramsView, StartupPage, StartupView } from "pages.slint";
 
-export { ComputerPage, HistoryPage, MapPage, OptimizePage, ProgramsPage, StartupPage }
+export { ComputerPage, HistoryPage, InstallPage, MapPage, OptimizePage, ProgramsPage, StartupPage }
 
 export struct RuleRow {
     header: bool,
@@ -65,7 +65,7 @@ export component AppWindow inherits Window {
     preferred-width: 1240px;
     preferred-height: 720px;
     min-width: 980px;
-    min-height: 560px;
+    min-height: 640px;
     background: Theme.ground;
     default-font-family: "Segoe UI";
     default-font-size: 14px;
@@ -75,6 +75,9 @@ export component AppWindow inherits Window {
     in property <bool> busy;
     in property <string> status;
     in property <[DriveRow]> drives;
+    in property <string> version;
+    // A new version is in place and waits for a restart.
+    in property <bool> updated;
 
     in property <[RuleRow]> rules;
     in property <int> current-rule: -1;
@@ -101,6 +104,7 @@ export component AppWindow inherits Window {
 
     callback open-page(int);
     callback restart-elevated;
+    callback restart-updated;
     callback cancel;
     callback map-drive(int);
     callback toggle-rule(int);
@@ -136,7 +140,7 @@ export component AppWindow inherits Window {
                     Text { text: "KCleaner"; color: Theme.text; font-size: 18px; font-weight: 600; vertical-alignment: center; }
                 }
                 Rectangle { height: 8px; }
-                for name[i] in ["Βελτιστοποίηση", "Καθαρισμός", "Μεγάλα αρχεία", "Διπλότυπα", "Χάρτης δίσκου", "Εκκίνηση", "Προγράμματα", "Υπολογιστής", "Ιστορικό"]: NavItem {
+                for name[i] in ["Βελτιστοποίηση", "Καθαρισμός", "Μεγάλα αρχεία", "Διπλότυπα", "Χάρτης δίσκου", "Εκκίνηση", "Προγράμματα", "Εγκατάσταση", "Υπολογιστής", "Ιστορικό"]: NavItem {
                     text: name;
                     current: root.page == i;
                     clicked => {
@@ -169,6 +173,13 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                }
+                Text { text: root.version; color: root.updated ? Theme.accent : Theme.muted; font-size: 12px; wrap: word-wrap; }
+                if root.updated: Button {
+                    text: "Επανεκκίνηση";
+                    primary: true;
+                    enabled: !root.busy;
+                    clicked => { root.restart-updated(); }
                 }
                 if !root.elevated: Button {
                     text: "Ως διαχειριστής";
@@ -334,8 +345,9 @@ export component AppWindow inherits Window {
             }
             if root.page == 5: StartupView { busy: root.busy; }
             if root.page == 6: ProgramsView { busy: root.busy; }
-            if root.page == 7: ComputerView { busy: root.busy; }
-            if root.page == 8: HistoryView { }
+            if root.page == 7: InstallView { busy: root.busy; }
+            if root.page == 8: ComputerView { busy: root.busy; }
+            if root.page == 9: HistoryView { }
 
             HorizontalLayout {
                 height: 32px;

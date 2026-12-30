@@ -19,10 +19,12 @@ macro_rules! on {
 }
 
 mod computer;
+mod install;
 mod map;
 mod optimize;
 mod programs;
 mod settings;
+mod updates;
 
 use kcleaner_core::clean::{self, Found, Report};
 use kcleaner_core::files::{self, Entry};
@@ -55,6 +57,7 @@ enum Question {
     RecycleLeftovers(Vec<(PathBuf, u64)>),
     Uninstall(Vec<system::Program>),
     Optimize(optimize::Plan),
+    Install(Vec<usize>),
     Heat,
     RemoveDriver,
     Cooling,
@@ -76,6 +79,7 @@ struct State {
     duplicates_chosen: HashSet<PathBuf>,
     startup: Vec<StartupEntry>,
     programs: programs::Programs,
+    install: install::Install,
     map: map::Map,
     computer: computer::Computer,
     /// The steps of the optimization that are checked.
@@ -115,6 +119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         duplicates_chosen: HashSet::new(),
         startup: Vec::new(),
         programs: Default::default(),
+        install: Default::default(),
         map: Default::default(),
         computer: Default::default(),
         steps: optimize::default_steps().into_iter().collect(),
@@ -126,9 +131,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = AppWindow::new()?;
     connect(&ui);
     computer::connect(&ui);
+    install::connect(&ui);
     map::connect(&ui);
     optimize::connect(&ui);
     programs::connect(&ui);
+    updates::connect(&ui);
     with(|s| {
         ui.set_elevated(s.elevated);
         ui.set_large_hint("Διάλεξε φάκελο και πάτησε «Αναζήτηση».".into());
@@ -141,7 +148,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if argument == computer::TEMPERATURE {
             computer::open_with_heat(&ui, s);
         }
+        let who = std::env::args().nth(2).unwrap_or_default();
+        if let Some(numbers) = argument.strip_prefix(install::GO_ON) {
+            install::go_on(&ui, s, numbers, &who);
+        }
+        if let Some(steps) = argument.strip_prefix(optimize::GO_ON) {
+            optimize::go_on(&ui, s, steps, &who);
+        }
     });
+    updates::start(&ui);
     ui.run()?;
     // Closing the window stops a job at the next file.
     with(|s| {
@@ -153,7 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn connect(ui: &AppWindow) {
     on!(ui, on_open_page, |ui, s, page| open_page(ui, s, page));
-    on!(ui, on_restart_elevated, |ui, s| restart_elevated(ui, s, ""));
+    on!(ui, on_restart_elevated, |ui, s| { restart_elevated(ui, s, ""); });
     on!(ui, on_cancel, |ui, s| {
         s.cancel.store(true, Relaxed);
         ui.set_status("Διακοπή…".into());
@@ -238,21 +253,26 @@ fn open_page(ui: &AppWindow, s: &mut State, page: i32) {
         0 => optimize::show(ui, s),
         5 => programs::open_startup(ui),
         6 => programs::open_programs(ui, s),
-        7 => computer::open(ui, s),
-        8 => programs::show_history(ui, s),
+        install::PAGE => install::open(ui, s),
+        8 => computer::open(ui, s),
+        9 => programs::show_history(ui, s),
         _ => {}
     }
 }
 
-fn restart_elevated(ui: &AppWindow, s: &State, args: &str) {
+/// `false` if the program goes on as it is, for example because the user said no.
+fn restart_elevated(ui: &AppWindow, s: &State, args: &str) -> bool {
     if s.computer.testing_stick() {
         ui.set_status("Περίμενε να τελειώσει ο έλεγχος του USB, ή σταμάτησέ τον.".into());
-        return;
+        return false;
     }
     let started = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| win::shell_execute("runas", exe.as_os_str(), args));
     match started {
-        Ok(()) => slint::quit_event_loop().unwrap_or_default(),
-        Err(_) => ui.set_status("Δεν δόθηκε άδεια διαχειριστή.".into()),
+        Ok(()) => slint::quit_event_loop().is_ok(),
+        Err(_) => {
+            ui.set_status("Δεν δόθηκε άδεια διαχειριστή.".into());
+            false
+        }
     }
 }
 
@@ -564,6 +584,7 @@ fn answered(ui: &AppWindow, s: &mut State, question: Question) {
         Question::RecycleLeftovers(folders) => programs::recycle_leftovers(ui, s, folders),
         Question::Uninstall(chosen) => programs::uninstall(ui, s, chosen),
         Question::Optimize(plan) => optimize::run(ui, s, plan),
+        Question::Install(wanted) => install::run(ui, s, wanted),
         Question::Heat => computer::heat_on(ui, s),
         Question::RemoveDriver => computer::remove_driver(ui, s),
         Question::Cooling => computer::start_cooling(ui, s),

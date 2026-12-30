@@ -3,10 +3,12 @@
 pub mod clean;
 pub mod files;
 pub mod history;
+pub mod install;
 pub mod rules;
 pub mod startup;
 pub mod system;
 pub mod tweaks;
+pub mod update;
 pub mod win;
 
 /// A size as people read it: `1,4 GB`.
