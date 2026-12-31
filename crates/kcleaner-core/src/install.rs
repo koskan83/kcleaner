@@ -131,7 +131,7 @@ fn run_checked(path: &Path, bytes: &[u8], sha256: &str, args: &str) -> Result<i3
     run(Command::new(path).args(args.split_whitespace()))
 }
 
-fn winget() -> Option<PathBuf> {
+pub(crate) fn winget() -> Option<PathBuf> {
     // Not a real file but a link of the Store, so `is_file` says no.
     win::known_folder(Folder::Local).map(|l| l.join(r"Microsoft\WindowsApps\winget.exe")).filter(|p| p.symlink_metadata().is_ok())
 }

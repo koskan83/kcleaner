@@ -1,7 +1,7 @@
 //! New versions of KCleaner, from the releases of its GitHub repository.
 //!
-//! It asks GitHub for the last release and sends nothing about the computer or the user. Besides this, only the page
-//! that installs programs uses the internet.
+//! It asks GitHub for the last release and sends nothing about the computer or the user. Besides this, only installing
+//! and updating programs uses the internet.
 
 use sha2::{Digest, Sha256};
 use std::fs;

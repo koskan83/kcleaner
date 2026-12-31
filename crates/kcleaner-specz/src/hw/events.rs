@@ -2,7 +2,6 @@
 //! losses, drive and hardware errors, programs that crashed.
 
 use serde::{Deserialize, Serialize};
-use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
 use windows::Win32::System::EventLog::{EVT_HANDLE, EvtClose, EvtNext, EvtQuery, EvtRender};
 use windows::core::HSTRING;
 
@@ -157,20 +156,28 @@ pub fn read(drives: &[(u32, String)]) -> Trouble {
     let crash = ask("Application", "Application Error", "(EventID=1000) and", 500).unwrap_or_default();
     let hang = ask("Application", "Application Hang", "(EventID=1002) and", 500).unwrap_or_default();
     let update = ask("System", "Microsoft-Windows-WindowsUpdateClient", "(EventID=19) and", 1).unwrap_or_default();
-    // "\Device\Harddisk0\DR0" is the same drive only while that whole name fits.
-    let paths: Vec<(String, String)> = drives.iter().filter_map(|(i, n)| Some((path(*i)?, n.clone()))).collect();
-    let mut t = judge(&power, &blue, &disk, &whea, &[crash, hang].concat(), &paths);
+    let seen = ask("Microsoft-Windows-Partition/Diagnostic", "Microsoft-Windows-Partition", "(EventID=1006) and", 2000).unwrap_or_default();
+    let mut t = judge(&power, &blue, &disk, &whea, &[crash, hang].concat(), |e| owner(e, &seen, drives));
     t.updated = update.first().map_or(0, |e| e.time);
     t
 }
 
-fn path(i: u32) -> Option<String> {
-    let mut b = [0u16; 260];
-    let n = unsafe { QueryDosDeviceW(&HSTRING::from(format!("PhysicalDrive{i}")), Some(&mut b)) };
-    (n > 0).then(|| wide(&b))
+/// The name of the drive that an error is about, if it is connected now.
+///
+/// The log of errors has only the number of the drive, and Windows gives the numbers anew at each start.
+/// `seen`, newest first, tells which drive got which number, and when.
+fn owner(e: &Event, seen: &[Event], drives: &[(u32, String)]) -> String {
+    let Some(number) = between(e.first(), "Harddisk", "\\").and_then(|n| n.parse::<u32>().ok()) else { return String::new() };
+    let who = |number: u32, time: u64| {
+        let number = number.to_string();
+        seen.iter().find(|s| s.time <= time && s.get("DiskNumber") == number).map(|s| (s.get("Model"), s.get("SerialNumber")))
+    };
+    // Nobody knows whose number it was: better no name than the wrong one.
+    let Some(then) = who(number, e.time) else { return String::new() };
+    drives.iter().find(|d| who(d.0, u64::MAX) == Some(then)).map_or(String::new(), |d| d.1.clone())
 }
 
-fn judge(power: &[Event], blue: &[Event], disk: &[Event], whea: &[Event], programs: &[Event], paths: &[(String, String)]) -> Trouble {
+fn judge(power: &[Event], blue: &[Event], disk: &[Event], whea: &[Event], programs: &[Event], owner: impl Fn(&Event) -> String) -> Trouble {
     let mut l = Vec::new();
     for e in blue {
         // "0x0000009f (0x0000000000000003, …)"
@@ -189,9 +196,8 @@ fn judge(power: &[Event], blue: &[Event], disk: &[Event], whea: &[Event], progra
         }
     }
     for e in disk {
-        let name = paths.iter().find(|p| p.0 == e.first()).map_or(String::new(), |p| p.1.clone());
         let kind = match e.id { 52 => Kind::DiskFailing, 7 => Kind::DiskBad, _ => Kind::DiskSlow };
-        add(&mut l, kind, name, e.time);
+        add(&mut l, kind, owner(e), e.time);
     }
     for e in whea {
         add(&mut l, Kind::Hardware, String::new(), e.time);
@@ -234,7 +240,7 @@ mod tests {
             &[ev(7, 3, &[("", "D0")]), ev(153, 4, &[("", "D7")]), ev(153, 8, &[("", "D7")])],
             &[],
             &[ev(1000, 1, &[("", "a.exe")]), ev(1002, 2, &[("", "a.exe")]), ev(1000, 2, &[("", "b.exe")])],
-            &[("D0".into(), "Samsung".into())],
+            |e| if e.first() == "D0" { "Samsung".into() } else { String::new() },
         );
         let has = |k, w: &str| t.list.iter().find(|f| f.kind == k && f.what == w).map(|f| (f.count, f.last));
         assert_eq!(has(Kind::PowerLoss, ""), Some((2, 9)));
@@ -243,5 +249,19 @@ mod tests {
         assert_eq!(has(Kind::DiskBad, "Samsung"), Some((1, 3)));
         assert_eq!(has(Kind::DiskSlow, ""), Some((2, 8)), "a drive that is not here now has no name");
         assert_eq!(has(Kind::Program, "a.exe"), Some((2, 2)));
+    }
+
+    #[test]
+    fn an_error_stays_with_its_drive_when_the_numbers_change() {
+        let seen = |time, number: &str, model: &str| Event { id: 1006, time, data: [("DiskNumber", number), ("Model", model), ("SerialNumber", "1")].map(|d| (d.0.into(), d.1.into())).to_vec() };
+        let error = |time, path: &str| Event { id: 7, time, data: vec![(String::new(), path.into())] };
+        // At 100 the old drive was number 1. At 200 it was gone and the good one got its number; the backup moved from 2 to 0.
+        let log = [seen(200, "1", "Good"), seen(200, "0", "Backup"), seen(100, "2", "Backup"), seen(100, "1", "Old"), seen(100, "0", "Good")];
+        let now = [(0, "Backup".to_string()), (1, "Good".to_string())];
+        assert_eq!(owner(&error(150, r"\Device\Harddisk1\DR1"), &log, &now), "", "the old drive is not here");
+        assert_eq!(owner(&error(150, r"\Device\Harddisk2\DR2"), &log, &now), "Backup");
+        assert_eq!(owner(&error(250, r"\Device\Harddisk1\DR1"), &log, &now), "Good");
+        assert_eq!(owner(&error(50, r"\Device\Harddisk1\DR1"), &log, &now), "", "older than what is known");
+        assert_eq!(owner(&error(250, "what"), &log, &now), "");
     }
 }

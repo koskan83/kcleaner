@@ -13,9 +13,9 @@ use windows::core::BSTR;
 use winreg::enums::*;
 use winreg::{HKCU, HKLM, RegKey, RegValue};
 
-const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+pub(crate) const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
-const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+pub(crate) const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
 const SERVICES: &str = r"SYSTEM\CurrentControlSet\Services";
 /// The services that KCleaner turned off, so that they stay in the list. Only an administrator can write here.
 const OUR_SERVICES: &str = r"SOFTWARE\KCleaner\Services";
@@ -101,7 +101,7 @@ fn programs() -> Vec<StartupEntry> {
 }
 
 /// Task Manager writes an odd first byte for a disabled program.
-fn is_enabled(state: &[u8]) -> bool {
+pub(crate) fn is_enabled(state: &[u8]) -> bool {
     state.first().is_none_or(|b| b % 2 == 0)
 }
 

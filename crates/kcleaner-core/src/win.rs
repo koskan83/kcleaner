@@ -21,7 +21,7 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
+pub(crate) fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
 }
 
@@ -110,7 +110,7 @@ pub struct Drive {
     pub free: u64,
 }
 
-fn is_fixed(root: &Path) -> bool {
+pub(crate) fn is_fixed(root: &Path) -> bool {
     // SAFETY: the string ends in 0.
     unsafe { GetDriveTypeW(wide(root).as_ptr()) == 3 }
 }

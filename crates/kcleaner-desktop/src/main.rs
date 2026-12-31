@@ -24,7 +24,9 @@ mod map;
 mod optimize;
 mod programs;
 mod settings;
+mod tray;
 mod updates;
+mod upgrades;
 
 use kcleaner_core::clean::{self, Found, Report};
 use kcleaner_core::files::{self, Entry};
@@ -58,6 +60,7 @@ enum Question {
     Uninstall(Vec<system::Program>),
     Optimize(optimize::Plan),
     Install(Vec<usize>),
+    Upgrade(Vec<kcleaner_core::upgrade::Upgrade>),
     Heat,
     RemoveDriver,
     Cooling,
@@ -80,6 +83,7 @@ struct State {
     startup: Vec<StartupEntry>,
     programs: programs::Programs,
     install: install::Install,
+    upgrades: upgrades::Upgrades,
     map: map::Map,
     computer: computer::Computer,
     /// The steps of the optimization that are checked.
@@ -103,6 +107,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         kcleaner_specz::hw::pawn::remove();
         return Ok(());
     }
+    if argument == kcleaner_core::resident::ARGUMENT {
+        return tray::run();
+    }
     let bases = Bases::system().ok_or("Windows did not give the folders of the user")?;
     let rules = builtin();
     let state = State {
@@ -120,6 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         startup: Vec::new(),
         programs: Default::default(),
         install: Default::default(),
+        upgrades: Default::default(),
         map: Default::default(),
         computer: Default::default(),
         steps: optimize::default_steps().into_iter().collect(),
@@ -135,7 +143,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     map::connect(&ui);
     optimize::connect(&ui);
     programs::connect(&ui);
+    tray::connect(&ui);
     updates::connect(&ui);
+    upgrades::connect(&ui);
     with(|s| {
         ui.set_elevated(s.elevated);
         ui.set_large_hint("Διάλεξε φάκελο και πάτησε «Αναζήτηση».".into());
@@ -145,12 +155,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         show_rules(&ui, s);
         show_files_of_rule(&ui, s);
         show_folder(&ui, s);
+        if argument == tray::COMPUTER {
+            ui.set_page(computer::PAGE);
+            computer::open(&ui, s);
+        }
+        if argument == upgrades::SHOW {
+            upgrades::open(&ui, s);
+        }
         if argument == computer::TEMPERATURE {
             computer::open_with_heat(&ui, s);
         }
         let who = std::env::args().nth(2).unwrap_or_default();
         if let Some(numbers) = argument.strip_prefix(install::GO_ON) {
             install::go_on(&ui, s, numbers, &who);
+        }
+        if let Some(ids) = argument.strip_prefix(upgrades::GO_ON) {
+            upgrades::go_on(&ui, s, ids, &who);
         }
         if let Some(steps) = argument.strip_prefix(optimize::GO_ON) {
             optimize::go_on(&ui, s, steps, &who);
@@ -585,6 +605,7 @@ fn answered(ui: &AppWindow, s: &mut State, question: Question) {
         Question::Uninstall(chosen) => programs::uninstall(ui, s, chosen),
         Question::Optimize(plan) => optimize::run(ui, s, plan),
         Question::Install(wanted) => install::run(ui, s, wanted),
+        Question::Upgrade(wanted) => upgrades::run(ui, s, wanted),
         Question::Heat => computer::heat_on(ui, s),
         Question::RemoveDriver => computer::remove_driver(ui, s),
         Question::Cooling => computer::start_cooling(ui, s),

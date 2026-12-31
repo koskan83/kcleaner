@@ -50,6 +50,17 @@ export global ProgramsPage {
     callback open-leftover(int);
     callback recycle-leftovers;
     callback close-leftovers;
+
+    // 0 what is installed, 1 the new versions.
+    in property <int> view;
+    in property <[FileRow]> upgrades;
+    in property <string> upgrades-hint;
+    in property <string> upgrades-chosen;
+    in property <bool> finding;
+    callback show-view(int);
+    callback find-upgrades;
+    callback toggle-upgrade(int);
+    callback upgrade;
 }
 
 export global InstallPage {
@@ -121,6 +132,10 @@ export global ComputerPage {
     callback cool;
     callback test-stick(int);
     callback end-test;
+
+    // KCleaner stays next to the clock.
+    in property <bool> resident;
+    callback switch-resident;
 }
 
 export global HistoryPage {
@@ -203,17 +218,42 @@ export component ProgramsView inherits VerticalLayout {
         spacing: 16px;
         Heading {
             title: "Προγράμματα";
-            detail: "Διάλεξε όσα θέλεις και απεγκαθίστανται το ένα μετά το άλλο. Στο τέλος ψάχνει φακέλους που άφησαν πίσω.";
+            detail: ProgramsPage.view == 0
+                ? "Διάλεξε όσα θέλεις και απεγκαθίστανται το ένα μετά το άλλο. Στο τέλος ψάχνει φακέλους που άφησαν πίσω."
+                : "Νέες εκδόσεις για τα προγράμματα που έχεις. Μπαίνουν όλες μαζί, η μία μετά την άλλη, μέσω winget.";
         }
-        LineEdit { placeholder-text: "Αναζήτηση προγράμματος"; edited(text) => { ProgramsPage.filter(text); } }
-        FileList {
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            for name[i] in ["Εγκατεστημένα", "Ενημερώσεις"]: Tab {
+                width: 140px;
+                text: name;
+                current: ProgramsPage.view == i;
+                clicked => { ProgramsPage.show-view(i); }
+            }
+        }
+        if ProgramsPage.view == 0: LineEdit { placeholder-text: "Αναζήτηση προγράμματος"; edited(text) => { ProgramsPage.filter(text); } }
+        if ProgramsPage.view == 0: FileList {
             vertical-stretch: 1;
             rows: ProgramsPage.rows;
             hint: ProgramsPage.hint;
             enabled: !root.busy;
             toggled(i) => { ProgramsPage.toggle(i); }
         }
-        HorizontalLayout {
+        if ProgramsPage.view == 1: FileList {
+            vertical-stretch: 1;
+            rows: ProgramsPage.upgrades;
+            hint: ProgramsPage.upgrades-hint;
+            enabled: !root.busy;
+            toggled(i) => { ProgramsPage.toggle-upgrade(i); }
+        }
+        if ProgramsPage.view == 1: HorizontalLayout {
+            spacing: 8px;
+            Text { text: ProgramsPage.upgrades-chosen; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+            Button { text: "Νέα αναζήτηση"; enabled: !root.busy && !ProgramsPage.finding; clicked => { ProgramsPage.find-upgrades(); } }
+            Button { text: "Ενημέρωση"; primary: true; enabled: !root.busy && ProgramsPage.upgrades-chosen != ""; clicked => { ProgramsPage.upgrade(); } }
+        }
+        if ProgramsPage.view == 0: HorizontalLayout {
             spacing: 4px;
             Check { checked: ProgramsPage.quietly; enabled: !root.busy; label: "Χωρίς ερωτήσεις"; toggled => { ProgramsPage.switch-quietly(); } }
             Text { text: "Χωρίς ερωτήσεις, όπου γίνεται"; color: Theme.text; vertical-alignment: center; }
@@ -328,6 +368,18 @@ export component ComputerView inherits VerticalLayout {
                 }
                 Text { text: row.value; color: row.kind == 1 ? Theme.muted : Theme.text; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
             }
+        }
+    }
+    if ComputerPage.view == 0: HorizontalLayout {
+        spacing: 4px;
+        Check {
+            checked: ComputerPage.resident;
+            label: "Να μένει δίπλα στο ρολόι και να ειδοποιεί";
+            toggled => { ComputerPage.switch-resident(); }
+        }
+        TwoLines {
+            title: "Να μένει δίπλα στο ρολόι και να ειδοποιεί";
+            detail: "Ανοίγει με τα Windows. Μιλάει μόνο αν χαλάει, ζεσταίνεται ή γεμίζει δίσκος, αν βγει μπλε οθόνη, και μία φορά την εβδομάδα για νέες εκδόσεις.";
         }
     }
     if ComputerPage.view == 2: Rectangle {

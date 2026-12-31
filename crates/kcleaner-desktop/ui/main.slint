@@ -59,6 +59,22 @@ component NavItem inherits Rectangle {
     }
 }
 
+// The icon next to the clock. It runs without the window.
+export component Tray inherits SystemTrayIcon {
+    callback open;
+    callback check;
+    callback leave;
+    icon: @image-url("../kcleaner.png");
+    tooltip: "KCleaner";
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Άνοιγμα"; activated => { root.open(); } }
+        MenuItem { title: "Έλεγχος τώρα"; activated => { root.check(); } }
+        MenuSeparator { }
+        MenuItem { title: "Έξοδος"; activated => { root.leave(); } }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "KCleaner";
     icon: @image-url("../kcleaner.png");
