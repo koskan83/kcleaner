@@ -1,6 +1,6 @@
 //! Real deletions, only inside temporary folders.
 
-use kcleaner_core::clean::{analyze, clean, now};
+use kcleaner_core::clean::{analyze, analyze_rust_builds, clean, now};
 use kcleaner_core::files::{Entry, duplicates, leaves_a_copy, recycle};
 use kcleaner_core::rules::{Base, Bases, Rule, Target, builtin};
 use kcleaner_core::win;
@@ -54,6 +54,39 @@ fn deletes_only_inside_the_rule() {
     assert!(bases.local.join("App/a/Cache").exists(), "the folder of the rule stays");
     assert!(!bases.local.join("App/a/Cache/x").exists(), "folders that became empty go");
     assert!(bases.local.join("App/a/Settings/keep.txt").exists());
+}
+
+#[test]
+fn rust_builds_go_and_what_they_made_stays() {
+    let dir = TempDir::new().unwrap();
+    let bases = bases(dir.path());
+    let disk = dir.path().join("disk");
+    let tag = "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n";
+    let target = disk.join("project/target");
+    write(&target.join("CACHEDIR.TAG"), tag);
+    write(&target.join(".rustc_info.json"), "{}");
+    let go = ["debug/.fingerprint/a", "debug/deps/a.rlib", "debug/a.pdb", "x86_64-pc-windows-msvc/release/.fingerprint/b", "x86_64-pc-windows-msvc/release/build/b/out"];
+    let stay = ["debug/a.exe", "debug/bundle/nsis/setup.exe", "debug/Mine/notes.txt", "doc/index.html"];
+    go.iter().chain(&stay).for_each(|f| write(&target.join(f), "1"));
+    // Not of cargo: another program's cache, and a project whose folder is only called target.
+    write(&disk.join("other/CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n# created by uv\n");
+    write(&disk.join("other/.rustc_info.json"), "{}");
+    write(&disk.join("other/debug/.fingerprint/keep"), "1");
+    write(&disk.join("plain/target/debug/.fingerprint/keep"), "1");
+    write(&disk.join("plain/target/debug/deps/keep"), "1");
+    junction(&target.join("debug/examples"), &disk.join("plain"));
+
+    let found = analyze_rust_builds(&[disk.clone()], &bases, &GO);
+    assert_eq!(found.count, go.len() as u64, "{:?}", found.items);
+    let mut rule = builtin().into_iter().find(|r| r.id == "dev.rust-builds").unwrap();
+    assert!(!rule.default && !rule.warning.is_empty());
+    // The tests themselves run under cargo.
+    rule.processes.clear();
+    assert_eq!(clean(&rule, &found, &GO).deleted, go.len() as u64);
+    assert!(go.iter().all(|f| !target.join(f).exists()));
+    assert!(stay.iter().all(|f| target.join(f).exists()));
+    assert!(target.join("CACHEDIR.TAG").exists(), "the next analysis must know the folder");
+    assert!(disk.join("plain/target/debug/deps/keep").exists() && disk.join("other/debug/.fingerprint/keep").exists());
 }
 
 #[test]

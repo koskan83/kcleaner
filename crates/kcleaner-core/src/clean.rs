@@ -72,6 +72,10 @@ pub fn analyze(rule: &Rule, bases: &Bases, now: u64, cancel: &AtomicBool) -> Fou
         (found.bytes, found.count) = win::recycle_bin().unwrap_or_default();
         return found;
     }
+    if let Some(Special::RustBuilds) = rule.special {
+        let drives: Vec<PathBuf> = win::fixed_drives().into_iter().map(|d| d.root).collect();
+        return analyze_rust_builds(&drives, bases, cancel);
+    }
     let newest = now.saturating_sub(rule.min_age_days * DAY);
     let mut seen = HashSet::new();
     for target in &rule.targets {
@@ -86,14 +90,85 @@ pub fn analyze(rule: &Rule, bases: &Bases, now: u64, cancel: &AtomicBool) -> Fou
             }
         }
     }
-    found.count = found.items.len() as u64;
-    found.bytes = found.items.iter().map(|i| i.size).sum();
-    found
+    found.sum()
+}
+
+impl Found {
+    fn sum(mut self) -> Found {
+        self.count = self.items.len() as u64;
+        self.bytes = self.items.iter().map(|i| i.size).sum();
+        self
+    }
+}
+
+/// What cargo makes again by itself, in each `debug` or `release`. The programs and installers next to them stay, and
+/// so does everything that someone else put there.
+const BUILD_FOLDERS: [&str; 5] = ["deps", "build", "incremental", ".fingerprint", "examples"];
+const BUILD_FILES: [&str; 3] = ["*.rlib", "*.pdb", "*.d"];
+
+/// Finds the build folders of cargo below `places`.
+pub fn analyze_rust_builds(places: &[PathBuf], bases: &Bases, cancel: &AtomicBool) -> Found {
+    let mut found = Found::default();
+    let all = ["*".to_string()];
+    let loose = BUILD_FILES.map(String::from);
+    let mut targets: Vec<PathBuf> = places.par_iter().flat_map(|p| rust_targets(p, bases, cancel)).collect();
+    targets.sort();
+    for target in targets {
+        // `target/debug`, or `target/aarch64-linux-android/debug`.
+        let near = folders(&target);
+        let far = near.iter().flat_map(|f| folders(f));
+        for profile in near.iter().cloned().chain(far).filter(|f| is_folder(&f.join(".fingerprint"))) {
+            let parts = BUILD_FOLDERS.iter().map(|n| (profile.join(n), &all[..], true)).filter(|p| is_folder(&p.0));
+            for (path, files, recursive) in parts.chain([(profile.clone(), &loose[..], false)]) {
+                let walk = Walk { files, recursive, newest: u64::MAX, root: found.roots.len(), cancel };
+                let (items, unreadable) = walk.folder(&path);
+                found.items.extend(items);
+                found.unreadable += unreadable;
+                found.roots.push(RootFolder { path, base: target.clone() });
+            }
+        }
+    }
+    found.sum()
+}
+
+/// The folders that cargo marked as its own. Does not look inside Windows, installed programs and packages.
+fn rust_targets(folder: &Path, bases: &Bases, cancel: &AtomicBool) -> Vec<PathBuf> {
+    if cancel.load(Relaxed) {
+        return Vec::new();
+    }
+    if is_rust_target(folder) {
+        return vec![folder.to_path_buf()];
+    }
+    let below = folders(folder);
+    let wanted = below.par_iter().filter(|f| {
+        let name = f.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        let skip = ["$recycle.bin", "system volume information", "program files", "program files (x86)", "node_modules", ".git"];
+        !skip.contains(&name.as_str()) && **f != bases.windows && **f != bases.program_data
+    });
+    wanted.flat_map(|f| rust_targets(f, bases, cancel)).collect()
+}
+
+/// Other programs use `CACHEDIR.TAG` too, so it must also say cargo.
+fn is_rust_target(folder: &Path) -> bool {
+    let tag = folder.join("CACHEDIR.TAG");
+    // 0x40_1000: only in the cloud. Reading it would download it.
+    let here = tag.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() < 4096 && m.file_attributes() & (REPARSE_POINT | 0x40_1000) == 0);
+    here && folder.join(".rustc_info.json").is_file()
+        && std::fs::read_to_string(tag).is_ok_and(|t| t.starts_with("Signature: 8a477f597d28d172789f06886806bc55") && t.contains("created by cargo"))
+}
+
+/// Not a link.
+fn is_folder(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir() && m.file_attributes() & REPARSE_POINT == 0)
+}
+
+fn folders(folder: &Path) -> Vec<PathBuf> {
+    let entries = folder.read_dir().into_iter().flatten().flatten();
+    entries.filter(|e| e.metadata().is_ok_and(|m| m.is_dir() && m.file_attributes() & REPARSE_POINT == 0)).map(|e| e.path()).collect()
 }
 
 /// The folders that match a pattern such as `Profiles/*/cache2`. Links are not followed.
 fn expand(base: &Path, pattern: &str) -> Vec<PathBuf> {
-    let real_folder = |p: &PathBuf| p.symlink_metadata().is_ok_and(|m| m.is_dir() && m.file_attributes() & REPARSE_POINT == 0);
     pattern.split('/').fold(vec![base.to_path_buf()], |folders, part| {
         let next = folders.iter().flat_map(|folder| {
             if !part.contains('*') {
@@ -102,7 +177,7 @@ fn expand(base: &Path, pattern: &str) -> Vec<PathBuf> {
             let entries = folder.read_dir().into_iter().flatten().flatten();
             entries.filter(|e| matches(part, &e.file_name().to_string_lossy())).map(|e| e.path()).collect()
         });
-        next.filter(real_folder).collect()
+        next.filter(|p| is_folder(p)).collect()
     })
 }
 

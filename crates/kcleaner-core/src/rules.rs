@@ -73,6 +73,8 @@ impl Bases {
 #[serde(rename_all = "kebab-case")]
 pub enum Special {
     RecycleBin,
+    /// What cargo built, wherever it is on the disks.
+    RustBuilds,
 }
 
 #[derive(Clone, Debug, Deserialize)]

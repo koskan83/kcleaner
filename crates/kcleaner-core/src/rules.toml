@@ -232,6 +232,25 @@ processes = ["cargo.exe"]
 targets = [{ base = "home", paths = [".cargo/registry/cache/*"], files = ["*.crate"], recursive = false }]
 
 [[rule]]
+id = "dev.uv"
+category = "dev"
+name = "uv"
+description = "Πακέτα Python που έχει ήδη κατεβάσει το uv"
+warning = "Θα ξανακατέβουν όταν χρειαστούν."
+processes = ["uv.exe", "uvx.exe"]
+targets = [{ base = "local", paths = ["uv/cache"] }]
+
+# Ψάχνει όλους τους δίσκους, γιατί ο φάκελος target είναι μέσα σε κάθε project.
+[[rule]]
+id = "dev.rust-builds"
+category = "dev"
+name = "Φάκελοι build του Rust"
+description = "Ενδιάμεσα αρχεία του cargo σε όλους τους δίσκους. Τα έτοιμα .exe και οι εγκαταστάτες μένουν"
+warning = "Το επόμενο build κάθε προγράμματος θα αργήσει μία φορά."
+processes = ["cargo.exe", "rustc.exe"]
+special = "rust-builds"
+
+[[rule]]
 id = "dev.nuget"
 category = "dev"
 name = "NuGet"
